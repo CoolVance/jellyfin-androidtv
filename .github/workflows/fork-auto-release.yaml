@@ -1,10 +1,7 @@
 name: Fork / Auto Build 307 Release APK
 
 on:
-  # 每天 UTC 02:00（北京时间 10:00）自动检查上游是否有新版本
-  schedule:
-    - cron: '0 2 * * *'
-  # 支持在 GitHub Actions 页面随时手动触发
+  # 仅支持在 GitHub Actions 页面手动点击触发，不自动定时运行
   workflow_dispatch:
     inputs:
       upstream_target:
