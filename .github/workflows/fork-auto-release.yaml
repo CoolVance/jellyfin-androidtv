@@ -75,8 +75,8 @@ jobs:
           echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
           echo "release_title=${RELEASE_TITLE}" >> "$GITHUB_OUTPUT"
 
-          # 检查该版本 Release 是否已发布，未勾选强制构建时跳过重复编译
-          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+          # 检查当前 Fork 仓库该版本 Release 是否已发布，未勾选强制构建时跳过重复编译
+          if gh release view "${RELEASE_TAG}" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             if [ "${FORCE_BUILD}" = "true" ]; then
               echo "Release ${RELEASE_TAG} 已存在，但已开启 force_build，继续重新打包。"
               echo "should_build=true" >> "$GITHUB_OUTPUT"
@@ -208,14 +208,15 @@ jobs:
             "${{ steps.resolve.outputs.jellyfin_version }}")
 
           if [ "${{ steps.resolve.outputs.release_exists }}" = "true" ]; then
-            gh release upload "${RELEASE_TAG}" "${APK_PATH}" --clobber
-            gh release edit "${RELEASE_TAG}" --title "${{ steps.resolve.outputs.release_title }}" --notes "${NOTES}"
+            gh release upload "${RELEASE_TAG}" "${APK_PATH}" --repo "${{ github.repository }}" --clobber
+            gh release edit "${RELEASE_TAG}" --repo "${{ github.repository }}" --title "${{ steps.resolve.outputs.release_title }}" --notes "${NOTES}"
           else
             EXTRA_ARGS=""
             if [ "${{ steps.resolve.outputs.is_prerelease }}" = "true" ]; then
               EXTRA_ARGS="--prerelease"
             fi
             gh release create "${RELEASE_TAG}" "${APK_PATH}" \
+              --repo "${{ github.repository }}" \
               --target "${GITHUB_SHA}" \
               --title "${{ steps.resolve.outputs.release_title }}" \
               --notes "${NOTES}" \
