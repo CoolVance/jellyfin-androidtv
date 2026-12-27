@@ -1,0 +1,230 @@
+name: Fork / Auto Build 307 Release APK
+
+on:
+  # 每天 UTC 02:00（北京时间 10:00）自动检查上游是否有新版本
+  schedule:
+    - cron: '0 2 * * *'
+  # 支持在 GitHub Actions 页面随时手动触发
+  workflow_dispatch:
+    inputs:
+      upstream_target:
+        description: '上游基准版本（latest-release = 最新稳定正式版，master = 最新开发分支）'
+        required: true
+        default: 'latest-release'
+        type: choice
+        options:
+          - latest-release
+          - master
+      force_build:
+        description: '即使该版本 Release 已存在也强制重新编译并覆盖上传'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Sync Upstream & Build 307 Release APK
+    runs-on: ubuntu-latest
+    # 仅在个人 Fork 仓库运行，避免在上游主仓触发
+    if: ${{ github.repository_owner != 'jellyfin' }}
+    steps:
+      - name: Checkout fork repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream and 307 patch branch
+        id: resolve
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPSTREAM_TARGET: ${{ inputs.upstream_target || 'latest-release' }}
+          FORCE_BUILD: ${{ inputs.force_build || false }}
+        run: |
+          set -euo pipefail
+
+          # 添加并拉取上游官方仓库及全部 Tag
+          git remote add upstream https://github.com/jellyfin/jellyfin-androidtv.git
+          git fetch upstream master --tags
+          git fetch origin feat/support-http-307-redirect
+
+          # 解析目标上游版本与对应版本号
+          LATEST_STABLE_TAG=$(git tag -l 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)
+          if [ -z "${LATEST_STABLE_TAG}" ]; then
+            echo "::error::未能在上游仓库找到稳定版 Tag（vX.Y.Z）"
+            exit 1
+          fi
+
+          if [ "${UPSTREAM_TARGET}" = "master" ]; then
+            BASE_REF="upstream/master"
+            SHORT_SHA=$(git rev-parse --short upstream/master)
+            RELEASE_TAG="master-${SHORT_SHA}-307"
+            JELLYFIN_VERSION="0.0.0-dev.1"
+            IS_PRERELEASE="true"
+            RELEASE_TITLE="Jellyfin Android TV master (${SHORT_SHA}) + HTTP 307 Support"
+          else
+            BASE_REF="${LATEST_STABLE_TAG}"
+            RELEASE_TAG="${LATEST_STABLE_TAG}-307"
+            JELLYFIN_VERSION="${LATEST_STABLE_TAG#v}"
+            IS_PRERELEASE="false"
+            RELEASE_TITLE="Jellyfin Android TV ${LATEST_STABLE_TAG} + HTTP 307 Support"
+          fi
+
+          echo "base_ref=${BASE_REF}" >> "$GITHUB_OUTPUT"
+          echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
+          echo "jellyfin_version=${JELLYFIN_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "release_title=${RELEASE_TITLE}" >> "$GITHUB_OUTPUT"
+
+          # 检查该版本 Release 是否已发布，未勾选强制构建时跳过重复编译
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            if [ "${FORCE_BUILD}" = "true" ]; then
+              echo "Release ${RELEASE_TAG} 已存在，但已开启 force_build，继续重新打包。"
+              echo "should_build=true" >> "$GITHUB_OUTPUT"
+              echo "release_exists=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "Release ${RELEASE_TAG} 已存在，无需重复构建。"
+              echo "should_build=false" >> "$GITHUB_OUTPUT"
+              echo "release_exists=true" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "发现新目标版本 ${RELEASE_TAG}，开始同步并构建。"
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+            echo "release_exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Apply HTTP 307 redirect patch onto upstream
+        if: steps.resolve.outputs.should_build == 'true'
+        id: patch
+        run: |
+          set -euo pipefail
+
+          # 计算 307 特性分支相对于上游 master 的精确补丁提交列表
+          MERGE_BASE=$(git merge-base upstream/master origin/feat/support-http-307-redirect)
+          PATCH_COMMITS=$(git rev-list --reverse "${MERGE_BASE}..origin/feat/support-http-307-redirect")
+          if [ -z "${PATCH_COMMITS}" ]; then
+            echo "::error::分支 feat/support-http-307-redirect 上未找到任何补丁提交"
+            exit 1
+          fi
+
+          echo "将要合入的补丁提交："
+          echo "${PATCH_COMMITS}"
+
+          git config user.name "CoolVance"
+          git config user.email "cjy120@outlook.com"
+
+          # 基于上游目标版本创建临时构建分支并依次 cherry-pick 307 补丁
+          git checkout -B build-307 "${{ steps.resolve.outputs.base_ref }}"
+          for commit in ${PATCH_COMMITS}; do
+            if ! git cherry-pick "${commit}"; then
+              echo "::error::将提交 ${commit} 合入 ${{ steps.resolve.outputs.base_ref }} 时发生代码冲突，请人工同步解决后推送 feat/support-http-307-redirect。"
+              exit 1
+            fi
+          done
+
+          PATCH_HEAD=$(git rev-parse --short origin/feat/support-http-307-redirect)
+          echo "patch_head=${PATCH_HEAD}" >> "$GITHUB_OUTPUT"
+
+      - name: Validate signing secrets
+        if: steps.resolve.outputs.should_build == 'true'
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE}" ] || [ -z "${KEYSTORE_PASSWORD}" ] || [ -z "${KEY_ALIAS}" ] || [ -z "${KEY_PASSWORD}" ]; then
+            echo "::error::缺少签名 Secrets！请在仓库 Settings -> Secrets and variables -> Actions 中配置 KEYSTORE、KEYSTORE_PASSWORD、KEY_ALIAS、KEY_PASSWORD。"
+            exit 1
+          fi
+
+      - name: Setup Java
+        if: steps.resolve.outputs.should_build == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version-file: .tools-versions
+
+      - name: Accept Android SDK licenses
+        if: steps.resolve.outputs.should_build == 'true'
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -n "${SDK_ROOT}" ] && [ -x "${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          fi
+
+      - name: Setup Gradle
+        if: steps.resolve.outputs.should_build == 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode release keystore
+        if: steps.resolve.outputs.should_build == 'true'
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+        run: |
+          set -euo pipefail
+          echo "${KEYSTORE}" | tr -d '\r\n' | base64 --decode > "${GITHUB_WORKSPACE}/keystore.jks"
+
+      - name: Run unit tests and assemble signed Release APK
+        if: steps.resolve.outputs.should_build == 'true'
+        env:
+          JELLYFIN_VERSION: ${{ steps.resolve.outputs.jellyfin_version }}
+          KEYSTORE_FILE: ${{ github.workspace }}/keystore.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew :app:testDebugUnitTest assembleRelease
+
+      - name: Prepare Release artifact
+        if: steps.resolve.outputs.should_build == 'true'
+        id: artifact
+        run: |
+          set -euo pipefail
+          mkdir -p build/fork-release
+          APK_SRC=$(find app/build/outputs/apk/release -maxdepth 1 -name "*-release.apk" | head -n 1)
+          if [ -z "${APK_SRC}" ]; then
+            echo "::error::未找到生成的 Release APK"
+            exit 1
+          fi
+          APK_NAME="jellyfin-androidtv-${{ steps.resolve.outputs.release_tag }}-release.apk"
+          cp "${APK_SRC}" "build/fork-release/${APK_NAME}"
+          echo "apk_path=build/fork-release/${APK_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        if: steps.resolve.outputs.should_build == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          RELEASE_TAG="${{ steps.resolve.outputs.release_tag }}"
+          APK_PATH="${{ steps.artifact.outputs.apk_path }}"
+          NOTES=$(printf '基于上游官方 `%s` 自动合入 HTTP 307 重定向支持（补丁提交 `%s`）并完成固定签名打包。\n\n- 上游基准版本：`%s`\n- 应用版本号：`%s`\n- 固定个人签名：电视端可直接覆盖升级，保留登录与配置\n' \
+            "${{ steps.resolve.outputs.base_ref }}" \
+            "${{ steps.patch.outputs.patch_head }}" \
+            "${{ steps.resolve.outputs.base_ref }}" \
+            "${{ steps.resolve.outputs.jellyfin_version }}")
+
+          if [ "${{ steps.resolve.outputs.release_exists }}" = "true" ]; then
+            gh release upload "${RELEASE_TAG}" "${APK_PATH}" --clobber
+            gh release edit "${RELEASE_TAG}" --title "${{ steps.resolve.outputs.release_title }}" --notes "${NOTES}"
+          else
+            EXTRA_ARGS=""
+            if [ "${{ steps.resolve.outputs.is_prerelease }}" = "true" ]; then
+              EXTRA_ARGS="--prerelease"
+            fi
+            gh release create "${RELEASE_TAG}" "${APK_PATH}" \
+              --target "${GITHUB_SHA}" \
+              --title "${{ steps.resolve.outputs.release_title }}" \
+              --notes "${NOTES}" \
+              ${EXTRA_ARGS}
+          fi
+
+      - name: Cleanup keystore
+        if: always()
+        run: rm -f "${GITHUB_WORKSPACE}/keystore.jks"
