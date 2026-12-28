@@ -1355,6 +1355,11 @@ public class PlaybackController implements PlaybackControllerNotifiable {
             mVideoManager.setZoom(mode);
     }
 
+    public void setSubtitleOffsetPosition(float offsetPosition) {
+        if (hasInitializedVideoManager())
+            mVideoManager.setSubtitleOffsetPosition(offsetPosition);
+    }
+
     /**
      * List of various states that we can be in
      */

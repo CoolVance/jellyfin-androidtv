@@ -10,6 +10,8 @@ import android.media.audiofx.Equalizer;
 import android.net.Uri;
 import android.os.Handler;
 import android.util.TypedValue;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.view.View;
 import android.widget.FrameLayout;
 
@@ -45,6 +47,7 @@ import androidx.media3.extractor.ts.TsExtractor;
 import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.CaptionStyleCompat;
 import androidx.media3.ui.PlayerView;
+import androidx.media3.ui.SubtitleView;
 
 import org.jellyfin.androidtv.R;
 import org.jellyfin.androidtv.data.compat.StreamInfo;
@@ -129,13 +132,19 @@ public class VideoManager {
                 strokeColor,
                 TypefaceCompat.create(activity, Typeface.DEFAULT, textWeight, false)
         );
-        mExoPlayerView.getSubtitleView().setFixedTextSize(TypedValue.COMPLEX_UNIT_DIP, userPreferences.get(UserPreferences.Companion.getSubtitlesTextSize()));
-        mExoPlayerView.getSubtitleView().setBottomPaddingFraction(userPreferences.get(UserPreferences.Companion.getSubtitlesOffsetPosition()));
-        mExoPlayerView.getSubtitleView().setStyle(subtitleStyle);
+        SubtitleView subtitleView = mExoPlayerView.getSubtitleView();
+        if (subtitleView != null) {
+            subtitleView.setFixedTextSize(TypedValue.COMPLEX_UNIT_DIP, userPreferences.get(UserPreferences.Companion.getSubtitlesTextSize()));
+            subtitleView.setBottomPaddingFraction(userPreferences.get(UserPreferences.Companion.getSubtitlesOffsetPosition()));
+            subtitleView.setStyle(subtitleStyle);
 
-        if (assHandler != null) {
-            assHandler.init(mExoPlayer);
-            mExoPlayerView.getSubtitleView().addView(new AssSubtitleView(mActivity, assHandler));
+            if (assHandler != null) {
+                assHandler.init(mExoPlayer);
+                subtitleView.addView(new AssSubtitleView(mActivity, assHandler));
+            } else {
+                // 将字幕视图从视频比例裁剪框移至铺满整个屏幕的 PlayerView，使宽银幕字幕可落入下方黑边不遮挡画面
+                attachSubtitleViewToFullScreen(subtitleView);
+            }
         }
 
         mExoPlayer.addListener(new Player.Listener() {
@@ -274,6 +283,27 @@ public class VideoManager {
 
     public boolean isInitialized() {
         return mExoPlayer != null;
+    }
+
+    private void attachSubtitleViewToFullScreen(@NonNull SubtitleView subtitleView) {
+        if (mExoPlayerView == null || subtitleView.getParent() == mExoPlayerView) return;
+
+        if (subtitleView.getParent() instanceof ViewGroup) {
+            ((ViewGroup) subtitleView.getParent()).removeView(subtitleView);
+        }
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        );
+        mExoPlayerView.addView(subtitleView, params);
+    }
+
+    public void setSubtitleOffsetPosition(float offsetPosition) {
+        if (mExoPlayerView == null) return;
+        SubtitleView subtitleView = mExoPlayerView.getSubtitleView();
+        if (subtitleView != null) {
+            subtitleView.setBottomPaddingFraction(offsetPosition);
+        }
     }
 
     public @NonNull ZoomMode getZoomMode() {

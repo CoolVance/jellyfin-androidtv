@@ -9,4 +9,6 @@
     <string name="pref_network_proxy_address_invalid">代理地址格式无效，请使用 主机:端口 格式（例如 192.168.88.3:7890）</string>
     <string name="pref_network_proxy_reset_default">恢复预留默认地址</string>
     <string name="pref_network_proxy_reset_default_description">恢复为预留地址：%1$s</string>
+    <string name="lbl_subtitle_position_menu">字幕位置（距底 %1$d%%）</string>
+    <string name="lbl_subtitle_position_hint">按遥控器 左/右 或 上/下 键实时微调距底部高度</string>
 </resources>

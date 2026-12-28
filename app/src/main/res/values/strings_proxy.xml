@@ -9,4 +9,6 @@
     <string name="pref_network_proxy_address_invalid">Invalid proxy address. Use host:port format (e.g. 192.168.88.3:7890)</string>
     <string name="pref_network_proxy_reset_default">Reset to default address</string>
     <string name="pref_network_proxy_reset_default_description">Restore preset address: %1$s</string>
+    <string name="lbl_subtitle_position_menu">Subtitle position (%1$d%%)</string>
+    <string name="lbl_subtitle_position_hint">Use Left/Right or Up/Down to adjust height from bottom</string>
 </resources>

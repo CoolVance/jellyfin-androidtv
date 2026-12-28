@@ -267,7 +267,7 @@ class UserPreferences(context: Context) : SharedPreferenceStore(
 		/**
 		 * Subtitles offset
 		 */
-		var subtitlesOffsetPosition = floatPreference("subtitles_offset_position", 0.08f)
+		var subtitlesOffsetPosition = floatPreference("subtitles_offset_position", 0.02f)
 
 		/**
 		 * Show screensaver in app
