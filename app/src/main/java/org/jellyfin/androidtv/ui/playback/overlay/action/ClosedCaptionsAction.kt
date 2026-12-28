@@ -10,6 +10,7 @@ import org.jellyfin.androidtv.ui.playback.PlaybackController
 import org.jellyfin.androidtv.ui.playback.overlay.CustomPlaybackTransportControlGlue
 import org.jellyfin.androidtv.ui.playback.overlay.VideoPlayerAdapter
 import org.jellyfin.androidtv.ui.playback.setSubtitleIndex
+import org.jellyfin.androidtv.util.displayTitleWithFlag
 import org.jellyfin.sdk.model.api.MediaStreamType
 import timber.log.Timber
 
@@ -47,7 +48,7 @@ class ClosedCaptionsAction(
 				for (sub in playbackController.currentMediaSource.mediaStreams.orEmpty()) {
 					if (sub.type != MediaStreamType.SUBTITLE) continue
 
-					add(0, sub.index, order++, sub.displayTitle).apply {
+					add(0, sub.index, order++, sub.displayTitleWithFlag()).apply {
 						isChecked = sub.index == playbackController.subtitleStreamIndex
 					}
 				}
