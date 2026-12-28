@@ -111,7 +111,11 @@ class ClosedCaptionsAction(
 			textSize = VALUE_TEXT_SIZE_SP
 		}
 		val hintText = TextView(context).apply {
-			text = context.getString(R.string.lbl_subtitle_position_hint)
+			text = if (playbackController.isBurningSubtitles) {
+				context.getString(R.string.lbl_subtitle_position_burnin_hint)
+			} else {
+				context.getString(R.string.lbl_subtitle_position_hint)
+			}
 			textSize = HINT_TEXT_SIZE_SP
 		}
 		val seekBar = SeekBar(context).apply {

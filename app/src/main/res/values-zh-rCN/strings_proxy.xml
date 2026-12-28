@@ -11,4 +11,5 @@
     <string name="pref_network_proxy_reset_default_description">恢复为预留地址：%1$s</string>
     <string name="lbl_subtitle_position_menu">字幕位置（距底 %1$d%%）</string>
     <string name="lbl_subtitle_position_hint">按遥控器 左/右 或 上/下 键实时微调距底部高度</string>
+    <string name="lbl_subtitle_position_burnin_hint">当前字幕由服务器硬压烧录进画面，客户端无法移动；请检查播放高级设置中是否开启 libass / PGS 直接播放</string>
 </resources>

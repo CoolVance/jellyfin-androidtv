@@ -10,9 +10,8 @@ import android.media.audiofx.Equalizer;
 import android.net.Uri;
 import android.os.Handler;
 import android.util.TypedValue;
-import android.view.ViewGroup;
-import android.widget.FrameLayout;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
@@ -31,6 +30,8 @@ import androidx.media3.common.TrackGroup;
 import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.common.Tracks;
+import androidx.media3.common.text.Cue;
+import androidx.media3.common.text.CueGroup;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.HttpDataSource;
@@ -90,6 +91,13 @@ public class VideoManager {
     private long mMetaDuration = -1;
     private long lastExoPlayerPosition = -1;
     private boolean nightModeEnabled;
+    private float mSubtitleOffsetPosition;
+    @NonNull
+    private List<Cue> mLastRawCues = Collections.emptyList();
+    @Nullable
+    private AssSubtitleView mAssSubtitleView;
+    @Nullable
+    private ViewGroup mSubtitleContentFrame;
 
     public boolean isContracted = false;
 
@@ -133,17 +141,23 @@ public class VideoManager {
                 TypefaceCompat.create(activity, Typeface.DEFAULT, textWeight, false)
         );
         SubtitleView subtitleView = mExoPlayerView.getSubtitleView();
+        mSubtitleOffsetPosition = userPreferences.get(UserPreferences.Companion.getSubtitlesOffsetPosition());
         if (subtitleView != null) {
+            ViewGroup originalParent = subtitleView.getParent() instanceof ViewGroup
+                    ? (ViewGroup) subtitleView.getParent()
+                    : null;
+            mSubtitleContentFrame = originalParent;
+
             subtitleView.setFixedTextSize(TypedValue.COMPLEX_UNIT_DIP, userPreferences.get(UserPreferences.Companion.getSubtitlesTextSize()));
-            subtitleView.setBottomPaddingFraction(userPreferences.get(UserPreferences.Companion.getSubtitlesOffsetPosition()));
+            subtitleView.setBottomPaddingFraction(mSubtitleOffsetPosition);
             subtitleView.setStyle(subtitleStyle);
+
+            // 始终将 ExoPlayer 字幕视图移至铺满全屏的 PlayerView，使 SRT/PGS/VobSub/WebVTT 均可在宽银幕黑边显示
+            attachSubtitleViewToFullScreen(subtitleView);
 
             if (assHandler != null) {
                 assHandler.init(mExoPlayer);
-                subtitleView.addView(new AssSubtitleView(mActivity, assHandler));
-            } else {
-                // 将字幕视图从视频比例裁剪框移至铺满整个屏幕的 PlayerView，使宽银幕字幕可落入下方黑边不遮挡画面
-                attachSubtitleViewToFullScreen(subtitleView);
+                attachAssSubtitleView(assHandler);
             }
         }
 
@@ -202,6 +216,12 @@ public class VideoManager {
             @Override
             public void onTracksChanged(Tracks tracks) {
                 Timber.d("Tracks changed");
+            }
+
+            @Override
+            public void onCues(@NonNull CueGroup cueGroup) {
+                mLastRawCues = cueGroup.cues;
+                applyAdjustedSubtitleCues();
             }
         });
     }
@@ -298,12 +318,68 @@ public class VideoManager {
         mExoPlayerView.addView(subtitleView, params);
     }
 
+    private void attachAssSubtitleView(@NonNull AssHandler assHandler) {
+        if (mExoPlayerView == null) return;
+
+        AssSubtitleView assSubtitleView = new AssSubtitleView(mActivity, assHandler);
+        mAssSubtitleView = assSubtitleView;
+
+        ViewGroup host = mSubtitleContentFrame != null ? mSubtitleContentFrame : mExoPlayerView;
+        host.setClipChildren(false);
+        host.setClipToPadding(false);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        );
+        host.addView(assSubtitleView, params);
+
+        View.OnLayoutChangeListener layoutListener = (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+                updateAssSubtitleTranslation();
+        mExoPlayerView.addOnLayoutChangeListener(layoutListener);
+        if (mSubtitleContentFrame != null && mSubtitleContentFrame != mExoPlayerView) {
+            mSubtitleContentFrame.addOnLayoutChangeListener(layoutListener);
+        }
+        updateAssSubtitleTranslation();
+    }
+
+    private void applyAdjustedSubtitleCues() {
+        if (mExoPlayerView == null) return;
+        SubtitleView subtitleView = mExoPlayerView.getSubtitleView();
+        if (subtitleView == null) return;
+
+        float aspectRatio = (subtitleView.getWidth() > 0 && subtitleView.getHeight() > 0)
+                ? (float) subtitleView.getWidth() / (float) subtitleView.getHeight()
+                : 16f / 9f;
+        List<Cue> adjustedCues = SubtitlePositionHelper.adjustCuesForBottomOffset(
+                mLastRawCues,
+                mSubtitleOffsetPosition,
+                aspectRatio
+        );
+        subtitleView.setCues(adjustedCues);
+    }
+
+    private void updateAssSubtitleTranslation() {
+        if (mAssSubtitleView == null || mExoPlayerView == null) return;
+
+        int containerHeight = mExoPlayerView.getHeight();
+        int contentFrameBottom = mSubtitleContentFrame != null ? mSubtitleContentFrame.getBottom() : containerHeight;
+        float translationY = SubtitlePositionHelper.computeAssTranslationY(
+                containerHeight,
+                contentFrameBottom,
+                mSubtitleOffsetPosition
+        );
+        mAssSubtitleView.setTranslationY(translationY);
+    }
+
     public void setSubtitleOffsetPosition(float offsetPosition) {
+        mSubtitleOffsetPosition = offsetPosition;
         if (mExoPlayerView == null) return;
         SubtitleView subtitleView = mExoPlayerView.getSubtitleView();
         if (subtitleView != null) {
             subtitleView.setBottomPaddingFraction(offsetPosition);
+            applyAdjustedSubtitleCues();
         }
+        updateAssSubtitleTranslation();
     }
 
     public @NonNull ZoomMode getZoomMode() {
@@ -388,6 +464,7 @@ public class VideoManager {
                     .build());
         }
 
+        mLastRawCues = Collections.emptyList();
         stopProgressLoop();
     }
 
