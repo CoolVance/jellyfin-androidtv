@@ -17,6 +17,16 @@ on:
         required: false
         default: false
         type: boolean
+      proxy_enabled:
+        description: '默认启用 HTTP 网络代理（安装后初始勾选状态）'
+        required: false
+        default: false
+        type: boolean
+      proxy_address:
+        description: '预留的 HTTP 代理地址（格式：host:port）'
+        required: false
+        default: '192.168.88.3:7890'
+        type: string
 
 permissions:
   contents: write
@@ -169,6 +179,8 @@ jobs:
         if: steps.resolve.outputs.should_build == 'true'
         env:
           JELLYFIN_VERSION: ${{ steps.resolve.outputs.jellyfin_version }}
+          PROXY_ENABLED: ${{ inputs.proxy_enabled || false }}
+          PROXY_ADDRESS: ${{ inputs.proxy_address || '192.168.88.3:7890' }}
           KEYSTORE_FILE: ${{ github.workspace }}/keystore.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -201,11 +213,13 @@ jobs:
           set -euo pipefail
           RELEASE_TAG="${{ steps.resolve.outputs.release_tag }}"
           APK_PATH="${{ steps.artifact.outputs.apk_path }}"
-          NOTES=$(printf '基于上游官方 `%s` 自动合入 HTTP 307 重定向支持（补丁提交 `%s`）并完成固定签名打包。\n\n- 上游基准版本：`%s`\n- 应用版本号：`%s`\n- 固定个人签名：电视端可直接覆盖升级，保留登录与配置\n' \
+          NOTES=$(printf '基于上游官方 `%s` 自动合入定制补丁（提交 `%s`）并完成固定签名打包。\n\n- 上游基准版本：`%s`\n- 应用版本号：`%s`\n- 预置网络代理：默认启用=`%s`，预留地址=`%s`\n- 包含增强功能：HTTP 307 重定向支持、松开左/右键立即播放、音轨与字幕语言国旗、全局 HTTP 网络代理\n- 固定个人签名：电视端可直接覆盖升级，保留登录与配置\n' \
             "${{ steps.resolve.outputs.base_ref }}" \
             "${{ steps.patch.outputs.patch_head }}" \
             "${{ steps.resolve.outputs.base_ref }}" \
-            "${{ steps.resolve.outputs.jellyfin_version }}")
+            "${{ steps.resolve.outputs.jellyfin_version }}" \
+            "${{ inputs.proxy_enabled || false }}" \
+            "${{ inputs.proxy_address || '192.168.88.3:7890' }}")
 
           if [ "${{ steps.resolve.outputs.release_exists }}" = "true" ]; then
             gh release upload "${RELEASE_TAG}" "${APK_PATH}" --repo "${{ github.repository }}" --clobber
