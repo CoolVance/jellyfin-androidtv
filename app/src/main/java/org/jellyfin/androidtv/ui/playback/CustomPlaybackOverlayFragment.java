@@ -124,6 +124,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
     private boolean mIsVisible = false;
     private boolean mPopupPanelVisible = false;
     private boolean navigating = false;
+    private boolean isSeekBarScrubbing = false;
 
     protected LeanbackOverlayFragment leanbackOverlayFragment;
 
@@ -474,6 +475,28 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
     private View.OnKeyListener keyListener = new View.OnKeyListener() {
         @Override
         public boolean onKey(View v, int keyCode, KeyEvent event) {
+            if (event.getAction() == KeyEvent.ACTION_UP) {
+                if (isSeekBarScrubbing && (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                    isSeekBarScrubbing = false;
+                    View seekBar = getFocusedSeekBar();
+                    if (seekBar != null) {
+                        // 松开左/右键时立即结束进度条 Seek 预览并从当前进度开始播放
+                        seekBar.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER));
+                        leanbackOverlayFragment.updatePlayState();
+                        startFadeTimer();
+                        return true;
+                    }
+                }
+
+                if (keyCode == KeyEvent.KEYCODE_BACK
+                        || keyCode == KeyEvent.KEYCODE_BUTTON_B
+                        || keyCode == KeyEvent.KEYCODE_ESCAPE
+                        || keyCode == KeyEvent.KEYCODE_DPAD_CENTER
+                        || keyCode == KeyEvent.KEYCODE_ENTER) {
+                    isSeekBarScrubbing = false;
+                }
+            }
+
             if (event.getAction() == KeyEvent.ACTION_DOWN) {
                 if (!mGuideVisible)
                     leanbackOverlayFragment.setShouldShowOverlay(true);
@@ -610,6 +633,12 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
 
                     //and then manage our fade timer
                     if (mFadeEnabled) startFadeTimer();
+
+                    if (mIsVisible && !mPopupPanelVisible && !mGuideVisible
+                            && (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+                            && getFocusedSeekBar() != null) {
+                        isSeekBarScrubbing = true;
+                    }
                 }
             }
 
@@ -622,6 +651,19 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
             return false;
         }
     };
+
+    @Nullable
+    private View getFocusedSeekBar() {
+        if (leanbackOverlayFragment == null) return null;
+        View root = leanbackOverlayFragment.getView();
+        if (root == null) return null;
+        View focused = root.findFocus();
+        if (focused instanceof androidx.leanback.widget.SeekBar
+                || (focused != null && focused.getId() == androidx.leanback.R.id.playback_progress)) {
+            return focused;
+        }
+        return null;
+    }
 
     public LocalDateTime getCurrentLocalStartDate() {
         return mCurrentGuideStart;
@@ -686,6 +728,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
     @Override
     public void onPause() {
         super.onPause();
+        isSeekBarScrubbing = false;
         if (mItemsToPlay == null || mItemsToPlay.isEmpty()) return;
 
         setPlayPauseActionState(0);
@@ -727,6 +770,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         // Can't hide what's already hidden
         if (!mIsVisible) return;
 
+        isSeekBarScrubbing = false;
         mIsVisible = false;
         binding.topPanel.startAnimation(fadeOut);
         binding.skipOverlay.setSkipUiEnabled(!mIsVisible && !mGuideVisible && !mPopupPanelVisible);
