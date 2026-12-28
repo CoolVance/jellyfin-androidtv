@@ -15,6 +15,8 @@ import org.jellyfin.androidtv.BuildConfig
 import org.jellyfin.androidtv.auth.repository.ServerRepository
 import org.jellyfin.androidtv.auth.repository.UserRepository
 import org.jellyfin.androidtv.auth.repository.UserRepositoryImpl
+import org.jellyfin.androidtv.preference.UserPreferences
+import org.jellyfin.androidtv.util.network.UserProxySelector
 import org.jellyfin.androidtv.data.eventhandling.SocketHandler
 import org.jellyfin.androidtv.data.model.DataRefreshService
 import org.jellyfin.androidtv.data.repository.CustomMessageRepository
@@ -80,7 +82,18 @@ val defaultDeviceInfo = named("defaultDeviceInfo")
 val appModule = module {
 	// SDK
 	single(defaultDeviceInfo) { androidDevice(get()) }
-	single { OkHttpFactory() }
+	single {
+		val userPreferences = get<UserPreferences>()
+		val baseClient = okhttp3.OkHttpClient.Builder()
+			.proxySelector(
+				UserProxySelector(
+					isEnabled = { userPreferences[UserPreferences.proxyEnabled] },
+					getAddress = { userPreferences[UserPreferences.proxyAddress] },
+				)
+			)
+			.build()
+		OkHttpFactory(base = baseClient)
+	}
 	single { HttpClientOptions() }
 	single {
 		createJellyfin {

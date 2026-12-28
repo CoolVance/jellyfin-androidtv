@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_network_proxy">Network proxy</string>
+    <string name="pref_network_proxy_description">Configure an HTTP proxy for API requests, images, and media playback</string>
+    <string name="pref_network_proxy_enabled">Enable HTTP proxy</string>
+    <string name="pref_network_proxy_enabled_description">Route network traffic through the configured HTTP proxy</string>
+    <string name="pref_network_proxy_address">HTTP proxy address</string>
+    <string name="pref_network_proxy_address_hint">host:port (e.g. 192.168.88.3:7890)</string>
+    <string name="pref_network_proxy_address_invalid">Invalid proxy address. Use host:port format (e.g. 192.168.88.3:7890)</string>
+    <string name="pref_network_proxy_reset_default">Reset to default address</string>
+    <string name="pref_network_proxy_reset_default_description">Restore preset address: %1$s</string>
+</resources>

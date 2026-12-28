@@ -66,6 +66,15 @@ fun SettingsMainScreen() {
 
 		item {
 			ListButton(
+				leadingContent = { Icon(painterResource(R.drawable.ic_settings), contentDescription = null) },
+				headingContent = { Text(stringResource(R.string.pref_network_proxy)) },
+				onClick = { router.push(Routes.NETWORK_PROXY) },
+				modifier = Modifier.focusKey(Routes.NETWORK_PROXY),
+			)
+		}
+
+		item {
+			ListButton(
 				leadingContent = { Icon(painterResource(R.drawable.ic_error), contentDescription = null) },
 				headingContent = { Text(stringResource(R.string.pref_telemetry_category)) },
 				onClick = { router.push(Routes.TELEMETRY) },

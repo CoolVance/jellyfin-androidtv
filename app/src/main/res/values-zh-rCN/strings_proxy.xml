@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_network_proxy">网络代理</string>
+    <string name="pref_network_proxy_description">为接口请求、封面加载和视频播放配置 HTTP 代理</string>
+    <string name="pref_network_proxy_enabled">启用 HTTP 代理</string>
+    <string name="pref_network_proxy_enabled_description">勾选后全局网络流量将通过下方配置的 HTTP 代理转发</string>
+    <string name="pref_network_proxy_address">HTTP 代理地址</string>
+    <string name="pref_network_proxy_address_hint">主机:端口（例如 192.168.88.3:7890）</string>
+    <string name="pref_network_proxy_address_invalid">代理地址格式无效，请使用 主机:端口 格式（例如 192.168.88.3:7890）</string>
+    <string name="pref_network_proxy_reset_default">恢复预留默认地址</string>
+    <string name="pref_network_proxy_reset_default_description">恢复为预留地址：%1$s</string>
+</resources>

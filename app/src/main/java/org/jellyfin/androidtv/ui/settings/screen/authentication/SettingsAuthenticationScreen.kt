@@ -128,6 +128,15 @@ fun SettingsAuthenticationScreen(launchedFromLogin: Boolean = false) {
 
 		if (launchedFromLogin) item {
 			ListButton(
+				leadingContent = { Icon(painterResource(R.drawable.ic_settings), contentDescription = null) },
+				headingContent = { Text(stringResource(R.string.pref_network_proxy)) },
+				onClick = { router.push(Routes.NETWORK_PROXY) },
+				modifier = Modifier.focusKey(Routes.NETWORK_PROXY)
+			)
+		}
+
+		if (launchedFromLogin) item {
+			ListButton(
 				leadingContent = { Icon(painterResource(R.drawable.ic_jellyfin), contentDescription = null) },
 				headingContent = { Text(stringResource(R.string.pref_about_title)) },
 				onClick = { router.push(Routes.ABOUT, mapOf("fromLogin" to "true")) },

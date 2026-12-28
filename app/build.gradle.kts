@@ -20,6 +20,14 @@ android {
 		applicationId = namespace
 		versionName = project.getVersionName()
 		versionCode = getVersionCode(versionName!!)
+
+		// 可在构建或 GitHub Actions 手动触发时覆盖网络代理默认勾选状态和预留地址
+		val defaultProxyEnabled = getProperty("proxy.enabled")?.toBooleanStrictOrNull() ?: false
+		val defaultProxyAddress = (getProperty("proxy.address") ?: "192.168.88.3:7890")
+			.replace("\\", "\\\\")
+			.replace("\"", "\\\"")
+		buildConfigField("boolean", "DEFAULT_PROXY_ENABLED", defaultProxyEnabled.toString())
+		buildConfigField("String", "DEFAULT_PROXY_ADDRESS", "\"$defaultProxyAddress\"")
 	}
 
 	buildFeatures {

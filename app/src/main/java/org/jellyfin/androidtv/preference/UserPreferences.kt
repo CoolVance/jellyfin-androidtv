@@ -185,6 +185,23 @@ class UserPreferences(context: Context) : SharedPreferenceStore(
 		 */
 		var liveTvDirectPlayEnabled = booleanPreference("pref_live_direct", true)
 
+		/* Network */
+		/**
+		 * 是否启用 HTTP 网络代理
+		 */
+		var proxyEnabled = booleanPreference(
+			"network_proxy_enabled",
+			org.jellyfin.androidtv.BuildConfig.DEFAULT_PROXY_ENABLED,
+		)
+
+		/**
+		 * HTTP 网络代理地址（格式：host:port）
+		 */
+		var proxyAddress = stringPreference(
+			"network_proxy_address",
+			org.jellyfin.androidtv.BuildConfig.DEFAULT_PROXY_ADDRESS,
+		)
+
 		/* Developer options */
 		/**
 		 * Show additional debug information
