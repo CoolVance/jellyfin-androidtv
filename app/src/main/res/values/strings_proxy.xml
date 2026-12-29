@@ -12,4 +12,8 @@
     <string name="lbl_subtitle_position_menu">Subtitle position (%1$d%%)</string>
     <string name="lbl_subtitle_position_hint">Use Left/Right or Up/Down to adjust height from bottom</string>
     <string name="lbl_subtitle_position_burnin_hint">Current subtitle is burned into video by the server and cannot be moved; enable libass/PGS direct play in Playback settings</string>
+    <string name="lbl_season_header_with_count">%1$s (%2$d episodes)</string>
+    <string name="lbl_season_episode_number">Episode %1$d</string>
+    <string name="lbl_season_episode_range">Episodes %1$d-%2$d</string>
+    <string name="lbl_view_episode_details">View episode details</string>
 </resources>

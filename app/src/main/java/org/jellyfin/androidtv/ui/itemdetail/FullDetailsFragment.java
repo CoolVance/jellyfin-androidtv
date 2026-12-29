@@ -131,6 +131,8 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
     private MyDetailsOverviewRowPresenter mDorPresenter;
     private MyDetailsOverviewRow mDetailsOverviewRow;
     private CustomListRowPresenter mListRowPresenter;
+    private SeriesSeasonRowsController mSeriesSeasonRowsController;
+    private Row mCurrentRow;
 
     private Handler mLoopHandler = new Handler();
     private Runnable mClockLoop;
@@ -271,6 +273,9 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
                                 showMoreButtonIfNeeded();
                             }
                             updateWatched();
+                            if (mBaseItem.getType() == BaseItemKind.SERIES && mSeriesSeasonRowsController != null) {
+                                mSeriesSeasonRowsController.refreshLoadedRows();
+                            }
                             mLastUpdated = Instant.now();
                             return null;
                         });
@@ -297,6 +302,12 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
         if (event.getAction() != KeyEvent.ACTION_UP) return false;
 
         if (mCurrentItem != null) {
+            if ((keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_BUTTON_Y)
+                    && mSeriesSeasonRowsController != null
+                    && mSeriesSeasonRowsController.isSeasonRow(mCurrentRow)
+                    && mCurrentItem.getBaseItem() != null) {
+                return mSeriesSeasonRowsController.showEpisodeContextMenu(v, mCurrentItem.getBaseItem(), mCurrentRow);
+            }
             return keyProcessor.getValue().handleKey(keyCode, mCurrentItem, requireActivity());
         } else if ((keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY) && BaseItemExtensionsKt.canPlay(mBaseItem)) {
             //default play action
@@ -506,12 +517,13 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
         }
     }
 
-    protected void addItemRow(MutableObjectAdapter<Row> parent, ItemRowAdapter row, int index, String headerText) {
+    protected ListRow addItemRow(MutableObjectAdapter<Row> parent, ItemRowAdapter row, int index, String headerText) {
         HeaderItem header = new HeaderItem(index, headerText);
         ListRow listRow = new ListRow(header, row);
         parent.add(listRow);
         row.setRow(listRow);
         row.Retrieve();
+        return listRow;
     }
 
     protected void addAdditionalRows(MutableObjectAdapter<Row> adapter) {
@@ -591,10 +603,12 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
                 break;
             case SERIES:
                 ItemRowAdapter nextUpAdapter = new ItemRowAdapter(requireContext(), BrowsingUtils.createSeriesGetNextUpRequest(mBaseItem.getId()), false, new CardPresenter(true, 130), adapter);
-                addItemRow(adapter, nextUpAdapter, 0, getString(R.string.lbl_next_up));
+                ListRow nextUpRow = addItemRow(adapter, nextUpAdapter, 0, getString(R.string.lbl_next_up));
 
-                ItemRowAdapter seasonsAdapter = new ItemRowAdapter(requireContext(), BrowsingUtils.createSeasonsRequest(mBaseItem.getId()), new CardPresenter(), adapter);
-                addItemRow(adapter, seasonsAdapter, 1, getString(R.string.lbl_seasons));
+                if (mSeriesSeasonRowsController == null) {
+                    mSeriesSeasonRowsController = new SeriesSeasonRowsController(this);
+                }
+                mSeriesSeasonRowsController.loadSeasons(mBaseItem.getId(), adapter, nextUpRow, nextUpAdapter);
 
                 //Specials
                 if (mBaseItem.getSpecialFeatureCount() != null && mBaseItem.getSpecialFeatureCount() > 0) {
@@ -1183,7 +1197,16 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
                                   RowPresenter.ViewHolder rowViewHolder, Row row) {
 
             if (!(item instanceof BaseRowItem)) return;
-            itemLauncher.getValue().launch((BaseRowItem) item, (ItemRowAdapter) ((ListRow) row).getAdapter(), requireContext());
+            BaseRowItem rowItem = (BaseRowItem) item;
+            if (mSeriesSeasonRowsController != null
+                    && mSeriesSeasonRowsController.isSeasonRow(row)
+                    && rowItem.getBaseItem() != null) {
+                BaseItemDto episode = rowItem.getBaseItem();
+                int startPosMs = SeriesSeasonRowsController.computeEpisodeStartPositionMs(episode, getResumePreroll());
+                play(episode, startPosMs, false);
+                return;
+            }
+            itemLauncher.getValue().launch(rowItem, (ItemRowAdapter) ((ListRow) row).getAdapter(), requireContext());
         }
     }
 
@@ -1191,10 +1214,14 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
         @Override
         public void onItemSelected(Presenter.ViewHolder itemViewHolder, Object item,
                                    RowPresenter.ViewHolder rowViewHolder, Row row) {
+            mCurrentRow = row;
             if (!(item instanceof BaseRowItem)) {
                 mCurrentItem = null;
             } else {
                 mCurrentItem = (BaseRowItem) item;
+            }
+            if (mSeriesSeasonRowsController != null) {
+                mSeriesSeasonRowsController.onItemSelected(row, mCurrentItem);
             }
         }
     }
