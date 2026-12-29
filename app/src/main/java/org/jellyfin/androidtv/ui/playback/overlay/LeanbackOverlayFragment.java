@@ -34,7 +34,8 @@ public class LeanbackOverlayFragment extends PlaybackSupportFragment {
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        setBackgroundType(BG_LIGHT);
+        // 移除暂停/呼出控制栏时的全屏暗色蒙版，尽量保持视频画面完整通透
+        setBackgroundType(BG_NONE);
 
         PlaybackController playbackController = playbackControllerContainer.getValue().getPlaybackController();
         if (playbackController == null) {

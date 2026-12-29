@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <!-- 仅在底部控制栏背后提供极轻的边缘渐变衬底，不遮挡上方和中部观影画面 -->
+    <gradient
+        android:angle="270"
+        android:startColor="#00000000"
+        android:centerColor="#38000000"
+        android:endColor="#7A000000"
+        android:type="linear" />
+</shape>

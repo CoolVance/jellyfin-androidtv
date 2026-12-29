@@ -10,6 +10,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jellyfin.androidtv.R
@@ -104,6 +105,32 @@ class SeriesSeasonRowsController(
 					entry.adapter.Retrieve()
 				}
 			}
+
+			// 后台按小批次温和预加载剩余季的首批剧集，确保上下长按快速翻页时不会撞到空行
+			prefetchRemainingSeasons()
+		}
+	}
+
+	private suspend fun prefetchRemainingSeasons() {
+		var loadedInBatch = 0
+		for (index in INITIAL_EAGER_SEASONS until seasonEntries.size) {
+			if (!fragment.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+			val entry = seasonEntries[index]
+			if (entry.retrieved) continue
+
+			if (loadedInBatch == 0) {
+				delay(BACKGROUND_PREFETCH_DELAY_MS)
+				if (!fragment.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+			}
+
+			if (!entry.retrieved) {
+				entry.retrieved = true
+				entry.adapter.Retrieve()
+				loadedInBatch++
+				if (loadedInBatch >= BACKGROUND_PREFETCH_BATCH_SIZE) {
+					loadedInBatch = 0
+				}
+			}
 		}
 	}
 
@@ -161,9 +188,9 @@ class SeriesSeasonRowsController(
 			}
 		}
 
-		// 焦点移动到多季剧集下方时，预加载当前季及相邻季
-		val start = (entryIndex - 1).coerceAtLeast(0)
-		val end = (entryIndex + LAZY_PREFETCH_AHEAD).coerceAtMost(seasonEntries.lastIndex)
+		// 焦点移动到多季剧集时，优先确保前后相邻季均已触发加载
+		val start = (entryIndex - LAZY_PREFETCH_RADIUS).coerceAtLeast(0)
+		val end = (entryIndex + LAZY_PREFETCH_RADIUS).coerceAtMost(seasonEntries.lastIndex)
 		for (i in start..end) {
 			val target = seasonEntries[i]
 			if (!target.retrieved) {
@@ -296,7 +323,9 @@ class SeriesSeasonRowsController(
 	companion object {
 		private const val EPISODE_CHUNK_SIZE = 30
 		private const val INITIAL_EAGER_SEASONS = 5
-		private const val LAZY_PREFETCH_AHEAD = 2
+		private const val LAZY_PREFETCH_RADIUS = 3
+		private const val BACKGROUND_PREFETCH_BATCH_SIZE = 3
+		private const val BACKGROUND_PREFETCH_DELAY_MS = 120L
 		private const val SEASON_HEADER_ID_BASE = 1000
 		private const val TICKS_PER_MILLISECOND = 10_000L
 

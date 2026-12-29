@@ -48,7 +48,9 @@ import org.jellyfin.androidtv.data.service.BackgroundService;
 import org.jellyfin.androidtv.databinding.FragmentFullDetailsBinding;
 import org.jellyfin.androidtv.preference.UserPreferences;
 import org.jellyfin.androidtv.preference.constant.ClockBehavior;
+import org.jellyfin.androidtv.ui.ClockUserView;
 import org.jellyfin.androidtv.ui.InteractionTrackerViewModel;
+import org.jellyfin.androidtv.ui.NowPlayingView;
 import org.jellyfin.androidtv.ui.RecordPopup;
 import org.jellyfin.androidtv.ui.RecordingIndicatorView;
 import org.jellyfin.androidtv.ui.TextUnderButton;
@@ -133,6 +135,12 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
     private CustomListRowPresenter mListRowPresenter;
     private SeriesSeasonRowsController mSeriesSeasonRowsController;
     private Row mCurrentRow;
+    private ClockUserView mClockView;
+    private NowPlayingView mNowPlayingView;
+    private boolean mTopBarFocusable = true;
+
+    private static final long TOP_BAR_REENABLE_DELAY_MS = 400L;
+    private final Runnable mEnableTopBarFocusRunnable = () -> setTopBarFocusable(true);
 
     private Handler mLoopHandler = new Handler();
     private Runnable mClockLoop;
@@ -157,6 +165,8 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         FragmentFullDetailsBinding binding = FragmentFullDetailsBinding.inflate(getLayoutInflater(), container, false);
+        mClockView = binding.fdClock;
+        mNowPlayingView = binding.npBug;
 
         BUTTON_SIZE = Utils.convertDpToPixel(requireContext(), 40);
 
@@ -288,7 +298,33 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
     @Override
     public void onPause() {
         super.onPause();
+        mLoopHandler.removeCallbacks(mEnableTopBarFocusRunnable);
         stopClock();
+    }
+
+    private void setTopBarFocusable(boolean focusable) {
+        mTopBarFocusable = focusable;
+        int descendantFocusability = focusable
+                ? ViewGroup.FOCUS_AFTER_DESCENDANTS
+                : ViewGroup.FOCUS_BLOCK_DESCENDANTS;
+        if (mClockView != null) {
+            mClockView.setDescendantFocusability(descendantFocusability);
+            mClockView.getHomeButton().setFocusable(focusable);
+        }
+        if (mNowPlayingView != null) {
+            mNowPlayingView.setDescendantFocusability(descendantFocusability);
+        }
+    }
+
+    private void updateTopBarFocusForRow(@Nullable Row row) {
+        boolean isTopOverviewRow = row == null || row == mDetailsOverviewRow;
+        mLoopHandler.removeCallbacks(mEnableTopBarFocusRunnable);
+        if (!isTopOverviewRow) {
+            if (mTopBarFocusable) setTopBarFocusable(false);
+        } else if (!mTopBarFocusable) {
+            // 从下方长按向上回到首行时延迟恢复右上角主页按钮焦点，防止惯性长按直接跳走
+            mLoopHandler.postDelayed(mEnableTopBarFocusRunnable, TOP_BAR_REENABLE_DELAY_MS);
+        }
     }
 
     @Override
@@ -1215,6 +1251,7 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
         public void onItemSelected(Presenter.ViewHolder itemViewHolder, Object item,
                                    RowPresenter.ViewHolder rowViewHolder, Row row) {
             mCurrentRow = row;
+            updateTopBarFocusForRow(row);
             if (!(item instanceof BaseRowItem)) {
                 mCurrentItem = null;
             } else {

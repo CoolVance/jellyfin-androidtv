@@ -130,6 +130,8 @@ public class CustomPlaybackTransportControlGlue extends PlaybackTransportControl
             @Override
             protected RowPresenter.ViewHolder createRowViewHolder(ViewGroup parent) {
                 RowPresenter.ViewHolder vh = super.createRowViewHolder(parent);
+                // 仅在底部控制栏区域加极轻的边缘渐变，替代原有的全屏蒙版
+                vh.view.setBackgroundResource(R.drawable.playback_controls_scrim);
 
                 ClockBehavior showClock = KoinJavaComponent.<UserPreferences>get(UserPreferences.class).get(UserPreferences.Companion.getClockBehavior());
 
