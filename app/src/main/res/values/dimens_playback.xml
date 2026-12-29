@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- 去除播放器底部控制栏的多余留白，使进度条与按钮紧贴屏幕底部 -->
+    <dimen name="lb_playback_controls_margin_bottom" tools:override="true">0dp</dimen>
+    <dimen name="lb_playback_controls_padding_bottom" tools:override="true">0dp</dimen>
+    <dimen name="lb_playback_transport_control_row_padding_bottom" tools:override="true">0dp</dimen>
+    <!-- 播放控制栏无操作 2 秒后自动隐藏 -->
+    <integer name="lb_playback_controls_show_time_ms" tools:override="true">2000</integer>
+</resources>

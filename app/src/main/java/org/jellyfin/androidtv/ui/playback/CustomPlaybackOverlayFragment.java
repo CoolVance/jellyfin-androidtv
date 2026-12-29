@@ -116,6 +116,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
     private Animation showPopup;
     private Animation hidePopup;
     private final Handler mHandler = new Handler();
+    private static final long OVERLAY_AUTO_HIDE_DELAY_MS = 2000L;
     private Runnable mHideTask;
 
     private AudioManager mAudioManager;
@@ -164,7 +165,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
 
         // setup fade task
         mHideTask = () -> {
-            if (mIsVisible) {
+            if (mIsVisible && isControllerPlaying() && !isSeekBarScrubbing && !mPopupPanelVisible && !mGuideVisible) {
                 leanbackOverlayFragment.hideOverlay();
             }
         };
@@ -691,10 +692,17 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         }
     }
 
+    private boolean isControllerPlaying() {
+        PlaybackController controller = playbackControllerContainer.getValue().getPlaybackController();
+        return controller != null && controller.isPlaying();
+    }
+
     private void startFadeTimer() {
         mFadeEnabled = true;
         mHandler.removeCallbacks(mHideTask);
-        mHandler.postDelayed(mHideTask, 6000);
+        if (isControllerPlaying()) {
+            mHandler.postDelayed(mHideTask, OVERLAY_AUTO_HIDE_DELAY_MS);
+        }
         WindowCompat.setDecorFitsSystemWindows(requireActivity().getWindow(), false);
         WindowCompat.getInsetsController(requireActivity().getWindow(), requireActivity().getWindow().getDecorView()).hide(WindowInsetsCompat.Type.systemBars());
     }
@@ -764,6 +772,9 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         binding.topPanel.startAnimation(slideDown);
         mIsVisible = true;
         binding.skipOverlay.setSkipUiEnabled(!mIsVisible && !mGuideVisible && !mPopupPanelVisible);
+        if (!mPopupPanelVisible && !mGuideVisible && isControllerPlaying()) {
+            startFadeTimer();
+        }
     }
 
     public void hide() {
@@ -771,6 +782,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         if (!mIsVisible) return;
 
         isSeekBarScrubbing = false;
+        mHandler.removeCallbacks(mHideTask);
         mIsVisible = false;
         binding.topPanel.startAnimation(fadeOut);
         binding.skipOverlay.setSkipUiEnabled(!mIsVisible && !mGuideVisible && !mPopupPanelVisible);
